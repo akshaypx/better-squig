@@ -47,6 +47,36 @@ function activeAnalysisLabel(item) {
   return item?.analysis?.primary?.label || "Unknown / Inferred";
 }
 
+function searchableText(item) {
+  const analysis = item?.analysis || {};
+  const primary = analysis.primary || {};
+  const secondary = analysis.secondary || [];
+  const pieces = [
+    item?.id,
+    item?.slug,
+    item?.brand,
+    item?.model,
+    item?.displayName,
+    item?.type,
+    item?.source,
+    item?.sourceUrl,
+    item?.squiglinkUrl,
+    item?.metadata?.description,
+    primary.label,
+    primary.bestFor,
+    primary.avoidIf,
+    analysis.listenNotes,
+    ...(analysis.signature || []),
+    ...secondary.map((entry) => entry.label),
+    ...secondary.flatMap((entry) => [entry.bestFor, entry.avoidIf]),
+  ];
+  return pieces
+    .flat()
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
 async function requestJson(path, options = {}) {
   const response = await fetch(path, {
     headers: {
@@ -71,11 +101,7 @@ function matches(item) {
   const query = state.query.trim().toLowerCase();
   const type = state.type.trim().toLowerCase();
   const tuning = state.tuning.trim().toLowerCase();
-  const haystack = [item.model, item.brand, item.displayName, item.type, item.source, item.sourceUrl]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  const queryOk = !query || haystack.includes(query);
+  const queryOk = !query || searchableText(item).includes(query);
   const typeOk = !type || String(item.type || "").toLowerCase() === type;
   const tuningOk = !tuning || activeAnalysisLabel(item).toLowerCase() === tuning;
   return queryOk && typeOk && tuningOk;
