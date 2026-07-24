@@ -8,6 +8,7 @@
       name="description"
       content="A better Squiglink clone for discovering, comparing, and storing IEM measurement data."
     />
+    <meta name="color-scheme" content="dark light" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/app.js"></script>
   </head>
@@ -23,6 +24,9 @@
       </div>
       <div class="header-actions">
         <div class="status-chip" id="apiStatus">Checking API</div>
+        <button class="button button-ghost" id="themeToggle" type="button" aria-label="Toggle theme">
+          Dark mode
+        </button>
         <button class="button button-ghost" id="seedShopLinks">Reload shop links</button>
       </div>
     </header>
@@ -30,23 +34,32 @@
     <main class="shell layout">
       <section class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">Search, compare, and inspect</p>
-          <h2>Built for fast discovery, not graph hunting.</h2>
+          <p class="eyebrow">Search, compare, and shortlist</p>
+          <h2>Browse IEMs by tuning and use case, not guesswork.</h2>
           <p class="lede">
-            Search by model name, brand, or vibe. Select a pair to inspect its measurement
-            metadata, open the original Squig page, or ingest a fresh database URL into your own store.
+            Search by model, brand, or sonic vibe. Use the tuning and use-case tabs to cut through the catalog quickly,
+            then inspect the best match with its inferred signature, links, and Squig source.
           </p>
+          <div class="hero-highlights" id="heroHighlights"></div>
         </div>
 
         <div class="controls card">
           <label class="field">
-            <span>Search</span>
+            <span>Search catalog</span>
             <input id="searchInput" type="search" placeholder="Try: Dusk, basshead, Truthear..." />
           </label>
 
           <div class="chip-row" id="typeFilters">
             <button class="chip active" data-type="">All</button>
             <button class="chip" data-type="IEM">IEM</button>
+          </div>
+
+          <div class="active-filters card" id="activeFilters">
+            <div>
+              <p class="eyebrow">Active filters</p>
+              <h3>Browsing the full catalog</h3>
+            </div>
+            <button class="button button-ghost" id="clearFilters" type="button">Clear all</button>
           </div>
 
           <div class="ingest-grid">
@@ -73,13 +86,25 @@
       <section class="discover card">
         <div class="panel-head">
           <div>
-            <p class="eyebrow">Discover</p>
-            <h3>Quick ways to browse</h3>
+            <p class="eyebrow">Browse lanes</p>
+            <h3>Tabs built around how people actually shop for IEMs</h3>
           </div>
-          <p class="microcopy">Tap a prompt to instantly reshape the catalog.</p>
+          <p class="microcopy">Choose a tuning family or jump straight to a use case.</p>
         </div>
-        <div class="prompt-grid" id="promptGrid"></div>
-        <div class="tuning-grid" id="tuningGrid"></div>
+        <div class="browse-section">
+          <div class="section-copy">
+            <p class="eyebrow">Use cases</p>
+            <h3>Start from what you want to do</h3>
+          </div>
+          <div class="usecase-grid" id="useCaseGrid"></div>
+        </div>
+        <div class="browse-section">
+          <div class="section-copy">
+            <p class="eyebrow">Tunings</p>
+            <h3>Refine by sound signature</h3>
+          </div>
+          <div class="tuning-grid" id="tuningGrid"></div>
+        </div>
       </section>
 
       <section class="content">

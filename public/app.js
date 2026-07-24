@@ -6,13 +6,18 @@ const state = {
   query: "",
   type: "",
   tuning: "",
+  useCase: "",
 };
 
 const els = {
   apiStatus: document.getElementById("apiStatus"),
   stats: document.getElementById("stats"),
+  heroHighlights: document.getElementById("heroHighlights"),
+  themeToggle: document.getElementById("themeToggle"),
   searchInput: document.getElementById("searchInput"),
   typeFilters: document.getElementById("typeFilters"),
+  activeFilters: document.getElementById("activeFilters"),
+  clearFilters: document.getElementById("clearFilters"),
   catalogGrid: document.getElementById("catalogGrid"),
   catalogTitle: document.getElementById("catalogTitle"),
   catalogMeta: document.getElementById("catalogMeta"),
@@ -20,9 +25,11 @@ const els = {
   ingestButton: document.getElementById("ingestButton"),
   squigUrlInput: document.getElementById("squigUrlInput"),
   seedShopLinks: document.getElementById("seedShopLinks"),
-  promptGrid: document.getElementById("promptGrid"),
+  useCaseGrid: document.getElementById("useCaseGrid"),
   tuningGrid: document.getElementById("tuningGrid"),
 };
+
+const THEME_KEY = "better-squig-theme";
 
 function fmt(n) {
   return new Intl.NumberFormat().format(n);
@@ -43,9 +50,89 @@ function setStatus(text, tone = "info") {
     tone === "good" ? "var(--accent-3)" : tone === "bad" ? "#ff9b8a" : "var(--accent-3)";
 }
 
+function systemTheme() {
+  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
+function applyTheme(theme) {
+  const nextTheme = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = nextTheme;
+  if (els.themeToggle) {
+    els.themeToggle.textContent = nextTheme === "dark" ? "Light mode" : "Dark mode";
+    els.themeToggle.setAttribute(
+      "aria-label",
+      nextTheme === "dark" ? "Switch to light mode" : "Switch to dark mode",
+    );
+  }
+}
+
+function initializeTheme() {
+  try {
+    const savedTheme = window.localStorage.getItem(THEME_KEY);
+    applyTheme(savedTheme || systemTheme());
+  } catch {
+    applyTheme(systemTheme());
+  }
+}
+
+function toggleTheme() {
+  const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try {
+    window.localStorage.setItem(THEME_KEY, nextTheme);
+  } catch {
+    // Ignore storage errors and keep the in-memory theme.
+  }
+  applyTheme(nextTheme);
+}
+
 function activeAnalysisLabel(item) {
   return item?.analysis?.primary?.label || "Unknown / Inferred";
 }
+
+const USE_CASES = [
+  {
+    id: "gaming",
+    label: "Gaming",
+    hint: "Positional cues, energy, easy directionality",
+    terms: ["gaming", "dialogue", "imaging", "movies"],
+    tunings: ["V-Shaped", "Neutral / Studio", "Vocal-Forward"],
+  },
+  {
+    id: "vocal",
+    label: "Vocals",
+    hint: "Voices, mids, podcasts, singer-first sets",
+    terms: ["vocals", "vocal", "singers", "podcasts", "dialogue", "acoustic"],
+    tunings: ["Vocal-Forward", "Warm Neutral"],
+  },
+  {
+    id: "reference",
+    label: "Reference",
+    hint: "Mix checks, balance, cleaner presentation",
+    terms: ["mix", "reference", "monitor", "studio", "all-rounder", "instrument separation"],
+    tunings: ["Neutral / Studio"],
+  },
+  {
+    id: "fun",
+    label: "Fun",
+    hint: "Bass, sparkle, excitement, modern genres",
+    terms: ["edm", "hip-hop", "fun", "bass", "sparkle", "modern pop"],
+    tunings: ["Basshead", "V-Shaped"],
+  },
+  {
+    id: "long",
+    label: "Long Sessions",
+    hint: "Easy listening and low-fatigue signatures",
+    terms: ["long sessions", "general listening", "relaxed", "non-fatiguing"],
+    tunings: ["Warm Neutral"],
+  },
+  {
+    id: "detail",
+    label: "Detail",
+    hint: "Air, separation, crisp leading edges",
+    terms: ["detail", "microdetail", "airy", "sparkle", "technical", "resolution"],
+    tunings: ["Bright / Treble", "Neutral / Studio"],
+  },
+];
 
 function searchableText(item) {
   const analysis = item?.analysis || {};
@@ -97,14 +184,48 @@ function currentItem() {
   return state.filtered.find((item) => item.id === state.selectedId) || state.filtered[0] || null;
 }
 
+function includesNormalized(values, needles) {
+  const haystack = values
+    .flat()
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase());
+  return needles.some((needle) => haystack.some((value) => value.includes(needle)));
+}
+
+function activeUseCaseConfig() {
+  return USE_CASES.find((entry) => entry.id === state.useCase) || null;
+}
+
+function matchesUseCase(item, useCaseId) {
+  if (!useCaseId) return true;
+  const config = USE_CASES.find((entry) => entry.id === useCaseId);
+  if (!config) return true;
+  const analysis = item.analysis || {};
+  const primary = analysis.primary || {};
+  const values = [
+    primary.label,
+    primary.bestFor,
+    primary.avoidIf,
+    analysis.listenNotes,
+    analysis.signature,
+    item.metadata?.description,
+  ];
+  return (
+    includesNormalized(values, config.terms) ||
+    config.tunings.some((label) => label === primary.label)
+  );
+}
+
 function matches(item) {
   const query = state.query.trim().toLowerCase();
   const type = state.type.trim().toLowerCase();
   const tuning = state.tuning.trim().toLowerCase();
+  const useCase = state.useCase.trim().toLowerCase();
   const queryOk = !query || searchableText(item).includes(query);
   const typeOk = !type || String(item.type || "").toLowerCase() === type;
   const tuningOk = !tuning || activeAnalysisLabel(item).toLowerCase() === tuning;
-  return queryOk && typeOk && tuningOk;
+  const useCaseOk = !useCase || matchesUseCase(item, useCase);
+  return queryOk && typeOk && tuningOk && useCaseOk;
 }
 
 function enrichItem(item) {
@@ -145,6 +266,24 @@ function renderStats() {
     .join("");
 }
 
+function renderHeroHighlights() {
+  const topCategory = state.stats?.tuningInsights?.topCategory || { label: "Unknown / Inferred", count: 0 };
+  const highlights = [
+    ["Top tuning", topCategory.label],
+    ["Catalog ready", `${fmt(state.items.length)} sets`],
+    ["Browse mode", state.useCase ? activeUseCaseConfig()?.label || "Use case" : state.tuning || "All tunings"],
+  ];
+  els.heroHighlights.innerHTML = highlights
+    .map(
+      ([label, value]) => `
+        <div class="highlight-pill fade-in">
+          <span>${escapeHtml(label)}</span>
+          <strong>${escapeHtml(value)}</strong>
+        </div>`,
+    )
+    .join("");
+}
+
 function tuningBuckets() {
   const insights = state.stats?.tuningInsights?.categories || [];
   const fallback = [
@@ -164,24 +303,17 @@ function tuningBuckets() {
 }
 
 function renderDiscovery() {
-  const prompts = [
-    { label: "More bass", query: "bass", tuning: "Basshead" },
-    { label: "Less treble", query: "smooth", tuning: "Warm Neutral" },
-    { label: "Female vocals", query: "vocal", tuning: "Vocal-Forward" },
-    { label: "Gaming", query: "gaming", tuning: "V-Shaped" },
-    { label: "Studio / reference", query: "studio", tuning: "Neutral / Studio" },
-    { label: "Clear detail", query: "detail", tuning: "Bright / Treble" },
-  ];
-
-  els.promptGrid.innerHTML = prompts
-    .map(
-      (prompt) => `
-        <button class="prompt-card" data-prompt="${escapeHtml(prompt.query)}" data-tuning="${escapeHtml(prompt.tuning)}">
-          <strong>${escapeHtml(prompt.label)}</strong>
-          <span>Search: ${escapeHtml(prompt.query)}</span>
-        </button>`,
-    )
-    .join("");
+  const useCaseCards = USE_CASES.map((entry) => {
+    const count = state.items.filter((item) => matchesUseCase(item, entry.id)).length;
+    const active = state.useCase === entry.id ? "active" : "";
+    return `
+      <button class="prompt-card ${active}" data-use-case="${escapeHtml(entry.id)}">
+        <strong>${escapeHtml(entry.label)}</strong>
+        <span>${escapeHtml(entry.hint)}</span>
+        <em>${escapeHtml(`${fmt(count)} matches`)}</em>
+      </button>`;
+  });
+  els.useCaseGrid.innerHTML = useCaseCards.join("");
 
   const buckets = tuningBuckets().slice(0, 8);
   els.tuningGrid.innerHTML = buckets
@@ -197,8 +329,41 @@ function renderDiscovery() {
     .join("");
 }
 
+function renderActiveFilters() {
+  const bits = [];
+  if (state.query) bits.push(`Search: "${state.query}"`);
+  if (state.useCase) bits.push(`Use case: ${activeUseCaseConfig()?.label || state.useCase}`);
+  if (state.tuning) bits.push(`Tuning: ${state.tuning}`);
+  if (state.type) bits.push(`Type: ${state.type}`);
+  const title = bits.length ? bits.join(" · ") : "Browsing the full catalog";
+  els.activeFilters.innerHTML = `
+    <div>
+      <p class="eyebrow">Active filters</p>
+      <h3>${escapeHtml(title)}</h3>
+    </div>
+    <button class="button button-ghost" id="clearFilters" type="button">Clear all</button>`;
+  els.clearFilters = document.getElementById("clearFilters");
+  els.clearFilters.addEventListener("click", clearFilters);
+}
+
+function clearFilters() {
+  state.query = "";
+  state.type = "";
+  state.tuning = "";
+  state.useCase = "";
+  state.selectedId = null;
+  els.searchInput.value = "";
+  [...els.typeFilters.querySelectorAll(".chip")].forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.type === "");
+  });
+  renderCatalog();
+}
+
 function renderCatalog() {
   state.filtered = state.items.filter(matches).map(enrichItem);
+  if (!state.filtered.some((item) => item.id === state.selectedId)) {
+    state.selectedId = null;
+  }
   if (!state.selectedId && state.filtered[0]) {
     state.selectedId = state.filtered[0].id;
   }
@@ -207,6 +372,7 @@ function renderCatalog() {
   els.catalogTitle.textContent = state.filtered.length ? `${state.filtered.length} matches` : "No matches";
   const metaBits = [];
   if (state.query) metaBits.push(`Search: “${state.query}”`);
+  if (state.useCase) metaBits.push(`Use case: ${activeUseCaseConfig()?.label || state.useCase}`);
   if (state.tuning) metaBits.push(`Tuning: ${state.tuning}`);
   if (state.type) metaBits.push(`Type: ${state.type}`);
   els.catalogMeta.textContent = metaBits.length ? metaBits.join(" · ") : "Browsing the full catalog";
@@ -240,12 +406,32 @@ function renderCatalog() {
     : `<div class="empty-state">No results. Try clearing the search or switching the filter.</div>`;
 
   renderInspector(selected);
+  renderHeroHighlights();
+  renderActiveFilters();
   renderDiscovery();
 }
 
 function safeLink(value) {
   if (!value) return "#";
   return String(value);
+}
+
+function addRipple(event) {
+  const target = event.target.closest(
+    "button, .link-button, .item-card, .prompt-card, .tuning-card, .chip",
+  );
+  if (!target || target.disabled) return;
+  const rect = target.getBoundingClientRect();
+  const ripple = document.createElement("span");
+  const size = Math.max(rect.width, rect.height);
+  const x = event.clientX - rect.left - size / 2;
+  const y = event.clientY - rect.top - size / 2;
+  ripple.className = "ripple";
+  ripple.style.width = ripple.style.height = `${size}px`;
+  ripple.style.left = `${x}px`;
+  ripple.style.top = `${y}px`;
+  target.appendChild(ripple);
+  ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
 }
 
 function renderInspector(item) {
@@ -407,8 +593,8 @@ els.catalogGrid.addEventListener("click", (event) => {
   renderCatalog();
 });
 els.ingestButton.addEventListener("click", handleIngest);
-els.seedShopLinks.addEventListener("click", handleReloadShopLinks);
-els.typeFilters.addEventListener("click", (event) => {
+  els.seedShopLinks.addEventListener("click", handleReloadShopLinks);
+  els.typeFilters.addEventListener("click", (event) => {
   const button = event.target.closest("[data-type]");
   if (!button) return;
   state.type = button.dataset.type || "";
@@ -416,21 +602,28 @@ els.typeFilters.addEventListener("click", (event) => {
   button.classList.add("active");
   renderCatalog();
 });
-els.promptGrid.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-prompt]");
+els.useCaseGrid.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-use-case]");
   if (!button) return;
-  state.query = button.dataset.prompt || "";
-  state.tuning = button.dataset.tuning || "";
-  els.searchInput.value = state.query;
+  const nextUseCase = button.dataset.useCase || "";
+  state.useCase = state.useCase === nextUseCase ? "" : nextUseCase;
+  state.tuning = "";
+  state.selectedId = null;
   renderCatalog();
 });
 els.tuningGrid.addEventListener("click", (event) => {
   const button = event.target.closest("[data-category]");
   if (!button) return;
-  state.tuning = button.dataset.category || "";
+  const nextTuning = button.dataset.category || "";
+  state.tuning = state.tuning === nextTuning ? "" : nextTuning;
+  state.useCase = "";
+  state.selectedId = null;
   renderCatalog();
 });
+els.themeToggle.addEventListener("click", toggleTheme);
+document.addEventListener("pointerdown", addRipple);
 
+initializeTheme();
 loadData().catch((error) => {
   console.error(error);
   setStatus(error.message, "bad");
